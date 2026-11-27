@@ -43,7 +43,7 @@ async def test_history_comes_newest_first_page_by_page(
             "user_id": str(room_1_messages[4].user_id),
             "name": "Ann",
             "text": room_1_messages[4].text,
-            "created_at": ANY,
+            "created_at": "2026-01-01T00:04:00Z",
         },
         {
             "id": str(room_1_messages[3].id),
@@ -135,7 +135,7 @@ async def test_history_is_for_members_only(
 
     r = await client.get(f"/rooms/{room_1.code}/messages", headers=headers_for(cat))
     assert r.status_code == 403
-    assert "secret" not in r.json()
+    assert "secret" not in r.text
 
     r = await client.get("/rooms/ZZZZZZZ/messages", headers=headers_for(ann))
     assert r.status_code == 404
