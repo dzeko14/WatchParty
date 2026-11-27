@@ -1,11 +1,14 @@
 import uuid
+from unittest.mock import ANY
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
+from app.models.message import Message
 from app.realtime.manager import QUEUE_SIZE, manager
+from app.schemas.message import MessageRead
 from app.tests.helpers import (
     add_room_with_members,
     add_user,
@@ -80,6 +83,8 @@ async def test_member_gets_own_message_back(
             "user_id": str(ann.id),
             "name": "Ann",
             "text": "hi",
+            "created_at": ANY,
+            "id": ANY,
         }
 
 
@@ -126,6 +131,8 @@ async def test_message_reaches_everyone_in_the_room(
             "user_id": str(ann.id),
             "name": "Ann",
             "text": "hi",
+            "created_at": ANY,
+            "id": ANY,
         }
         assert b_result == expect_result
         assert a_result == expect_result
@@ -174,6 +181,8 @@ async def test_a_closed_socket_does_not_break_the_room(
             "user_id": str(bob.id),
             "name": "Bob",
             "text": "hi",
+            "id": ANY,
+            "created_at": ANY,
         }
 
 
@@ -308,3 +317,21 @@ async def test_a_dropped_client_is_announced_once(
         assert {"type": "left", "name": "Bob", "user_id": str(bob.id)} in got
         with pytest.raises(TimeoutError):
             await a.receive_json(timeout=0.2)
+
+
+async def test_a_message_is_saved_and_sent_with_its_id(
+    db_override: None,
+    session: AsyncSession,
+) -> None:
+    ann = await add_user(session=session, n=1, name="Ann")
+    await add_room_with_members(session=session, host=ann, members=[])
+
+    async with join(f"/rooms/AAAAAAA/ws?token={token_for(ann)}") as a:
+        await a.send_text("hi")
+        got = await a.receive_json(timeout=0.2)
+
+    all_messages = (await session.scalars(select(Message))).all()
+    assert len(all_messages) == 1
+    message = MessageRead.model_validate(all_messages[0])
+    message.name = ann.display_name
+    assert {"type": "message", **message.model_dump(mode="json")} == got

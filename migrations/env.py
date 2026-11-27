@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.core.config import settings
 from app.db.base import Base
+from app.models.message import Message  # noqa: F401  (needed! see below)
 from app.models.refresh_token import RefreshToken  # noqa: F401  (needed! see below)
 from app.models.room import Room, RoomMember  # noqa: F401  (needed! see below)
 from app.models.user import User  # noqa: F401  (needed! see below)

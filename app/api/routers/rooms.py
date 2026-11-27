@@ -1,12 +1,17 @@
 import secrets
+import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.params import Query
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUserDep, SessionDep, get_current_user
+from app.models.message import Message
 from app.models.room import Room, RoomMember
 from app.models.user import User
+from app.schemas.message import MessageRead
 from app.schemas.rooms import PublicRoomRead, RoomCreate, RoomHandover, RoomRead
 
 router = APIRouter(
@@ -163,3 +168,45 @@ async def handover_host(
     session.add(room)
     await session.commit()
     return RoomRead.model_validate(room)
+
+
+@router.get("/{code}/messages")
+async def get_room_messages(
+    session: SessionDep,
+    user: CurrentUserDep,
+    code: str,
+    before: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[MessageRead]:
+    room = await session.scalar(select(Room).where(Room.code == code))
+
+    if room is None:
+        raise HTTPException(404, detail=NO_ROOM_BY_THIS_CODE_MSG)
+
+    room_member = await session.scalar(
+        select(RoomMember).where(
+            RoomMember.room_id == room.id, RoomMember.user_id == user.id
+        )
+    )
+
+    if room_member is None:
+        raise HTTPException(403, "User is not a part of a room")
+
+    query = (
+        select(
+            Message.id,
+            Message.user_id,
+            Message.text,
+            Message.created_at,
+            User.display_name.label("name"),
+        )
+        .join(User, User.id == Message.user_id)
+        .where(Message.room_id == room.id)
+    )
+
+    if before is not None:
+        query = query.where(Message.id < before)
+
+    message_list = await session.execute(query.order_by(Message.id.desc()).limit(limit))
+
+    return [MessageRead.model_validate(m) for m in message_list]

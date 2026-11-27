@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.security import create_access_token
 from app.main import app
+from app.models.message import Message
 from app.models.room import Room, RoomMember
 from app.models.user import User
 
@@ -96,3 +97,21 @@ def count_statements(engine: AsyncEngine) -> Iterator[list[str]]:
         yield statements
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", on_execute)
+
+
+def headers_for(user: User) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token_for(user)}"}
+
+
+async def add_message(
+    session: AsyncSession, room: Room, user: User, text: str, minute: int
+) -> Message:
+    m = Message(
+        room_id=room.id,
+        user_id=user.id,
+        text=text,
+        created_at=T0 + timedelta(minutes=minute),
+    )
+    session.add(m)
+    await session.commit()
+    return m
