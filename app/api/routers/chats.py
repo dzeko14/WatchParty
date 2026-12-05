@@ -66,7 +66,7 @@ async def room_socket(
                 )
     except* WebSocketDisconnect:
         pass
-    except* (asyncio.QueueShutDown, TimeoutError) as e:
+    except* (asyncio.QueueShutDown, TimeoutError, asyncio.QueueFull) as e:
         reason = type(e.exceptions[0]).__name__
         logger.warning(
             "dropped a slow worker: user %s, room %s, %s",

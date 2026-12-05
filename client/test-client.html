@@ -5,6 +5,7 @@
   body { font: 15px system-ui, sans-serif; margin: 2rem; max-width: 44rem; }
   label { display: block; margin: .3rem 0; }
   input { font: inherit; }
+  #typing { min-height: 1.4em; color: #666; font-style: italic; }
   #log { border: 1px solid #bbb; padding: .5rem; height: 18rem; overflow: auto; white-space: pre-wrap; }
 </style>
 <h1>WatchParty test client</h1>
@@ -14,11 +15,37 @@
 <button id="connect">Connect</button>
 <button id="disconnect">Disconnect</button>
 <form id="send"><label>Message <input id="text" size="36" autocomplete="off"> <button>Send</button></label></form>
+<form id="raw"><label>Raw frame <input id="rawtext" size="36" autocomplete="off"> <button>Send as is</button></label></form>
+<div id="typing"></div>
 <div id="log"></div>
 <script>
   const $ = (id) => document.getElementById(id);
   const log = (line) => { $("log").textContent += line + "\n"; $("log").scrollTop = 1e9; };
+  const TYPING_EVERY_MS = 3000;  // send "typing" at most once in this time
+  const TYPING_SHOW_MS = 5000;   // show "X is typing" this long after the last "typing"
   let ws = null;
+  let lastTypingSent = 0;
+  const typing = new Map();      // user_id -> { name, timer }
+
+  const showTyping = () => {
+    const names = [...typing.values()].map((t) => t.name);
+    $("typing").textContent = names.length === 0 ? ""
+      : names.join(", ") + (names.length === 1 ? " is" : " are") + " typing…";
+  };
+  const stopTyping = (userId) => {
+    const t = typing.get(userId);
+    if (!t) return;
+    clearTimeout(t.timer);
+    typing.delete(userId);
+    showTyping();
+  };
+  const startTyping = (userId, name) => {
+    stopTyping(userId);
+    const timer = setTimeout(() => stopTyping(userId), TYPING_SHOW_MS);
+    typing.set(userId, { name: name ?? "someone", timer });
+    showTyping();
+  };
+  const send = (frame) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(frame); };
 
   $("connect").onclick = () => {
     if (ws) ws.close(1000, "reconnect");
@@ -26,14 +53,33 @@
     const token = encodeURIComponent($("token").value.trim());
     ws = new WebSocket(`${$("server").value}/rooms/${code}/ws?token=${token}`);
     ws.onopen = () => log("open");
-    ws.onmessage = (e) => log("message: " + e.data);
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === "typing") { startTyping(m.user_id, m.name); return; }
+      if (m.type === "message" || m.type === "left") stopTyping(m.user_id);
+      log("message: " + e.data);
+    };
     ws.onerror = () => log("error (a browser is not told why)");
-    ws.onclose = (e) => log(`close: code=${e.code} reason=${JSON.stringify(e.reason)}`);
+    ws.onclose = (e) => {
+      log(`close: code=${e.code} reason=${JSON.stringify(e.reason)}`);
+      for (const id of [...typing.keys()]) stopTyping(id);
+    };
   };
   $("disconnect").onclick = () => { if (ws) ws.close(1000, "bye"); };
+  $("text").oninput = () => {
+    if (Date.now() - lastTypingSent < TYPING_EVERY_MS) return;
+    send(JSON.stringify({ type: "typing" }));
+    lastTypingSent = Date.now();
+  };
   $("send").onsubmit = (e) => {
     e.preventDefault();
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send($("text").value);
+    send(JSON.stringify({ type: "message", text: $("text").value }));
     $("text").value = "";
+    lastTypingSent = 0;
+  };
+  $("raw").onsubmit = (e) => {
+    e.preventDefault();
+    send($("rawtext").value);
+    $("rawtext").value = "";
   };
 </script>

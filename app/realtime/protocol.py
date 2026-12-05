@@ -5,7 +5,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import app.models.message
+from app.models.message import Message
 from app.models.room import Room
 from app.models.user import User
 from app.realtime.manager import manager
@@ -14,17 +14,17 @@ from app.schemas.message import MessageRead
 MAX_MESSAGE_CHAR_LIMIT = 2000
 
 
-class Typing(BaseModel):
+class TypingIn(BaseModel):
     type: Literal["typing"]
 
 
-class Message(BaseModel):
+class ChatIn(BaseModel):
     type: Literal["message"]
     text: str = Field(min_length=1, max_length=MAX_MESSAGE_CHAR_LIMIT)
 
 
-MassageType = Annotated[Typing | Message, Field(discriminator="type")]
-massage_type_adapter: TypeAdapter[MassageType] = TypeAdapter(MassageType)
+ClientMessage = Annotated[TypingIn | ChatIn, Field(discriminator="type")]
+client_message_adapter: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
 
 
 async def handle(
@@ -41,13 +41,13 @@ async def handle(
 
     try:
         raw_json = str(frame.get("text", ""))
-        message_type = massage_type_adapter.validate_json(raw_json)
+        incoming = client_message_adapter.validate_json(raw_json)
     except ValidationError as e:
         err = e.errors()[0]
         queue.put_nowait({"type": "error", "text": err["type"]})
         return
-    match message_type:
-        case Typing():
+    match incoming:
+        case TypingIn():
             manager.broadcast(
                 room_id=room.id,
                 message={
@@ -57,10 +57,8 @@ async def handle(
                 },
                 skip_user_id=user.id,
             )
-        case Message():
-            message = app.models.message.Message(
-                user_id=user.id, room_id=room.id, text=message_type.text
-            )
+        case ChatIn():
+            message = Message(user_id=user.id, room_id=room.id, text=incoming.text)
             session.add(message)
             await session.commit()
             message_read = MessageRead.model_validate(message)
@@ -70,4 +68,4 @@ async def handle(
                 message={"type": "message", **message_read.model_dump(mode="json")},
             )
         case _:
-            assert_never(message_type)
+            assert_never(incoming)

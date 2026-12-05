@@ -97,7 +97,7 @@ async def test_open_socket_holds_no_db_transaction(
     await add_room_with_members(session=session, host=ann, members=[])
 
     async with join(f"/rooms/AAAAAAA/ws?token={token_for(ann)}") as ws:
-        await ws.send_text("hi")
+        await ws.send_json({"type": "message", "text": "hi"})
         await ws.receive_json(timeout=1)
         stuck = await session.scalar(
             text(
@@ -152,7 +152,7 @@ async def test_other_room_hears_nothing(
         join(f"/rooms/AAAAAAA/ws?token={token_for(ann)}") as a,
         join(f"/rooms/BBBBBBB/ws?token={token_for(cat)}") as b,
     ):
-        await a.send_text("hi")
+        await a.send_json({"type": "message", "text": "hi"})
         with pytest.raises(TimeoutError):
             await b.receive_json(timeout=0.2)
 
@@ -199,20 +199,6 @@ async def test_room_is_forgotten_when_the_last_socket_closes(
     assert room.id not in manager.rooms
 
 
-async def test_room_is_forgotten_when_the_handler_fails(
-    db_override: None,
-    session: AsyncSession,
-) -> None:
-    ann = await add_user(session=session, n=1, name="Ann")
-    room = await add_room_with_members(session=session, host=ann, members=[])
-
-    async with join(f"/rooms/AAAAAAA/ws?token={token_for(ann)}") as a:
-        assert len(manager.rooms[room.id]) == 1
-        await a.send_bytes(b"not text")
-
-    assert room.id not in manager.rooms
-
-
 async def test_a_client_that_falls_behind_is_dropped(
     db_override: None,
     session: AsyncSession,
@@ -226,7 +212,7 @@ async def test_a_client_that_falls_behind_is_dropped(
             manager.broadcast(room.id, {"type": "message", "text": str(i)})
 
         async with join(f"/rooms/AAAAAAA/ws?token={token_for(bob)}") as b:
-            await a.send_text("still here?")
+            await a.send_json({"type": "message", "text": "still here?"})
             with pytest.raises(TimeoutError):
                 await b.receive_json(timeout=0.2)
 

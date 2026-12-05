@@ -10,3 +10,6 @@ wheels/
 .env
 .venv/
 __pycache__/
+
+# Editor settings
+.vscode/

@@ -73,6 +73,9 @@ async def test_a_bad_message_is_rejected(
             "created_at": ANY,
         }
 
+        row_amount = await session.scalar(select(func.count()).select_from(Message))
+        assert row_amount == 1
+
 
 async def test_the_longest_text_is_saved(
     db_override: None,
@@ -83,7 +86,7 @@ async def test_the_longest_text_is_saved(
 
     async with join(f"/rooms/AAAAAAA/ws?token={token_for(ann)}") as a:
         await a.send_json({"type": "message", "text": "9" * MAX_MESSAGE_CHAR_LIMIT})
-        a_response = await a.receive_json()
+        a_response = await a.receive_json(timeout=1)
 
         assert a_response == {
             "type": "message",
@@ -93,6 +96,9 @@ async def test_the_longest_text_is_saved(
             "text": ("9" * MAX_MESSAGE_CHAR_LIMIT),
             "created_at": ANY,
         }
+
+    row_amount = await session.scalar(select(func.count()).select_from(Message))
+    assert row_amount == 1
 
 
 async def test_others_see_who_is_typing(
