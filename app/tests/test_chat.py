@@ -76,7 +76,7 @@ async def test_member_gets_own_message_back(
     await add_room_with_members(session=session, host=ann, members=[])
 
     async with join(f"/rooms/AAAAAAA/ws?token={token_for(ann)}") as ws:
-        await ws.send_text("hi")
+        await ws.send_json({"type": "message", "text": "hi"})
         response = await ws.receive_json(timeout=1)
         assert response == {
             "type": "message",
@@ -121,7 +121,7 @@ async def test_message_reaches_everyone_in_the_room(
         join(f"/rooms/AAAAAAA/ws?token={token_for(ann)}") as a,
         join(f"/rooms/AAAAAAA/ws?token={token_for(bob)}") as b,
     ):
-        await a.send_text("hi")
+        await a.send_json({"type": "message", "text": "hi"})
         b_result = await b.receive_json(timeout=1)
         a_result = await a.receive_json(timeout=0.2)
         assert a_result == {"type": "joined", "name": "Bob", "user_id": str(bob.id)}
@@ -174,7 +174,7 @@ async def test_a_closed_socket_does_not_break_the_room(
         join(f"/rooms/AAAAAAA/ws?token={token_for(bob)}") as b,
         join(f"/rooms/AAAAAAA/ws?token={token_for(cat)}") as c,
     ):
-        await b.send_text("hi")
+        await b.send_json({"type": "message", "text": "hi"})
         c_result = await c.receive_json(timeout=1)
         assert c_result == {
             "type": "message",
@@ -327,7 +327,7 @@ async def test_a_message_is_saved_and_sent_with_its_id(
     await add_room_with_members(session=session, host=ann, members=[])
 
     async with join(f"/rooms/AAAAAAA/ws?token={token_for(ann)}") as a:
-        await a.send_text("hi")
+        await a.send_json({"type": "message", "text": "hi"})
         got = await a.receive_json(timeout=0.2)
 
     all_messages = (await session.scalars(select(Message))).all()

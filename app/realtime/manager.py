@@ -48,8 +48,15 @@ class ConnectionManager:
         except KeyError:
             pass
 
-    def broadcast(self, room_id: uuid.UUID, message: dict[str, Any]) -> None:
+    def broadcast(
+        self,
+        room_id: uuid.UUID,
+        message: dict[str, Any],
+        skip_user_id: uuid.UUID | None = None,
+    ) -> None:
         for ws, client in self.rooms.get(room_id, {}).copy().items():
+            if client.user_id == skip_user_id:
+                continue
             try:
                 client.queue.put_nowait(message)
             except asyncio.QueueFull:

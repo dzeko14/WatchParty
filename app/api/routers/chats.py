@@ -5,10 +5,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
 from app.api.deps import SessionDep, user_from_token
-from app.models.message import Message
 from app.models.room import Room, RoomMember
 from app.realtime.manager import manager, send_loop
-from app.schemas.message import MessageRead
+from app.realtime.protocol import handle
 
 router = APIRouter(prefix="/rooms", tags=["rooms_web_socket"])
 
@@ -58,15 +57,12 @@ async def room_socket(
         async with asyncio.TaskGroup() as tg:
             tg.create_task(send_loop(websocket=websocket, queue=queue))
             while True:
-                request_text = await websocket.receive_text()
-                message = Message(user_id=user.id, room_id=room.id, text=request_text)
-                session.add(message)
-                await session.commit()
-                message_read = MessageRead.model_validate(message)
-                message_read.name = user.display_name
-                manager.broadcast(
-                    room_id=room.id,
-                    message={"type": "message", **message_read.model_dump(mode="json")},
+                await handle(
+                    websocket=websocket,
+                    session=session,
+                    queue=queue,
+                    user=user,
+                    room=room,
                 )
     except* WebSocketDisconnect:
         pass
