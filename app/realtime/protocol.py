@@ -37,14 +37,14 @@ async def handle(
     frame = await websocket.receive()
     frame_type = frame["type"]
     if frame_type == "websocket.disconnect":
-        raise WebSocketDisconnect()
+        raise WebSocketDisconnect(code=frame["code"], reason=frame.get("reason"))
 
     try:
         raw_json = str(frame.get("text", ""))
         incoming = client_message_adapter.validate_json(raw_json)
     except ValidationError as e:
         err = e.errors()[0]
-        queue.put_nowait({"type": "error", "text": err["type"]})
+        queue.put_nowait({"type": "error", "code": err["type"]})
         return
     match incoming:
         case TypingIn():

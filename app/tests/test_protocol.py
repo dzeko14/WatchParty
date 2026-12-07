@@ -60,7 +60,7 @@ async def test_a_bad_message_is_rejected(
 
         ann_received = await a.receive_json(timeout=1)
         assert ann_received["type"] == "error"
-        assert ann_received["text"] == code
+        assert ann_received["code"] == code
 
         await a.send_json({"type": "message", "text": "still here"})
         b_response = await b.receive_json(timeout=1)
